@@ -19,13 +19,13 @@ import makefun_bot  # noqa: E402
 
 SOL = makefun_bot.LAMPORTS_PER_SOL
 MIN_TRADES = 50
-MAX_AGE_SLOTS = 1500  # young proven curves only; older ones are exhausted
+MAX_AGE_SLOTS = 1200  # young proven curves only; older ones are exhausted
 MIN_REAL = 20 * SOL
 MAX_REAL = 90 * SOL
 MIN_BUY_SHARE = 0.55
 TAKE_PROFIT = 1.20
 STOP_LOSS = 0.85
-MAX_HOLD_SLOTS = 750
+MAX_HOLD_SLOTS = 550
 MAX_SLIPPAGE_BPS = 3000  # wide: a rejected exit is worse than a slipped one
 
 bought = set()
