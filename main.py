@@ -19,6 +19,7 @@ import makefun_bot  # noqa: E402
 
 SOL = makefun_bot.LAMPORTS_PER_SOL
 MIN_TRADES = 50
+MAX_AGE_SLOTS = 1500  # young proven curves only; older ones are exhausted
 MIN_REAL = 20 * SOL
 MAX_REAL = 90 * SOL
 MIN_BUY_SHARE = 0.55
@@ -83,6 +84,8 @@ def on_batch(state, batch):
             continue
         curve = state.curves.get(mint)
         if curve is None or curve.complete or curve.trades < MIN_TRADES:
+            continue
+        if curve.created_slot is None or slot - curve.created_slot > MAX_AGE_SLOTS:
             continue
         if not MIN_REAL <= curve.real_quote_reserves <= MAX_REAL:
             continue
