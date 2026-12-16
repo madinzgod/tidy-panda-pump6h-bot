@@ -1,13 +1,13 @@
-"""Late-curve momentum paper bot for the pump.fun 6H sprint.
+"""Proven-curve momentum paper bot for the pump.fun 6H sprint.
 
-Calibration replay showed the money is not in fresh mints: it is in young
-curves that already pulled in serious quote reserves (15-80 SOL real) within
-their first ~750 slots. Those are fast runners heading for completion, and
-the curve price keeps climbing while real reserves grow. This bot buys the
-maximum the size cap allows (1% of real reserves) on such runners, then
-exits fast: take profit at +60%, stop at -20%, or after 750 slots, whichever
-comes first, so the five position slots keep cycling into new runners and
-the distinct-mint guardrail is met.
+Calibration replay with the harness's 2-slot latency showed fresh-mint and
+fast-runner entries are negative expectancy: by the time a buy fills, the
+move is over. What held up was slower, proven curves: at least 50 trades,
+10-90 SOL of real quote reserves, and buyers providing at least 60% of the
+quote volume so far. Those still drift upward often enough that a quick
++20% take-profit / -15% stop / 750-slot time exit, sized at the 1%-of-real
+-reserves cap, beats holding cash while cycling the five position slots
+through enough distinct mints for the guardrail.
 """
 
 import os
@@ -18,19 +18,20 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ven
 import makefun_bot  # noqa: E402
 
 SOL = makefun_bot.LAMPORTS_PER_SOL
-MIN_TRADES = 3
-MIN_REAL = 15 * SOL
-MAX_REAL = 80 * SOL
-MAX_AGE_SLOTS = 750
-TAKE_PROFIT = 1.60   # sell when curve price >= 1.60x entry price
-STOP_LOSS = 0.80     # sell when curve price <= 0.80x entry price
+MIN_TRADES = 50
+MIN_REAL = 10 * SOL
+MAX_REAL = 90 * SOL
+MIN_BUY_SHARE = 0.60
+TAKE_PROFIT = 1.20
+STOP_LOSS = 0.85
 MAX_HOLD_SLOTS = 750
-MAX_SLIPPAGE_BPS = 3000
+MAX_SLIPPAGE_BPS = 3000  # wide: a rejected exit is worse than a slipped one
 
-seen = set()
 bought = set()
 entry_slot = {}
 selling = set()
+buy_sol = {}
+sell_sol = {}
 
 
 def curve_price(curve):
@@ -46,8 +47,10 @@ def on_batch(state, batch):
     orders = []
 
     for e in batch["events"]:
-        if e["event"] == "CreateEvent":
-            seen.add(e["mint"])
+        if e["event"] == "TradeEvent":
+            amount = int(e.get("sol_amount") or e.get("quote_amount") or 0)
+            book = buy_sol if e.get("is_buy") else sell_sol
+            book[e["mint"]] = book.get(e["mint"], 0) + amount
 
     # Exits first, so freed slots can be reused in the same batch.
     for mint in sorted(state.positions):
@@ -61,8 +64,7 @@ def on_batch(state, batch):
         price = curve_price(curve)
         if price is None or holding.cost_lamports <= 0:
             continue
-        entry_price = holding.cost_lamports / holding.token_amount
-        ratio = price / entry_price
+        ratio = price / (holding.cost_lamports / holding.token_amount)
         if (ratio >= TAKE_PROFIT or ratio <= STOP_LOSS
                 or slot - entry_slot[mint] >= MAX_HOLD_SLOTS):
             orders.append({"side": "sell", "mint": mint,
@@ -73,21 +75,20 @@ def on_batch(state, batch):
 
     free = state.free_cash_lamports()
     slots = caps["max_open_positions"] - state.committed_position_count()
-    # Runners first: the fattest real reserves are closest to completion.
     candidates = []
     queued = set()
     for e in batch["events"]:
         mint = e["mint"]
-        if mint in queued or mint not in seen or mint in bought or mint in state.positions:
+        if mint in queued or mint in bought or mint in state.positions:
             continue
         curve = state.curves.get(mint)
-        if curve is None or curve.complete:
-            continue
-        if curve.created_slot is None or slot - curve.created_slot > MAX_AGE_SLOTS:
-            continue
-        if curve.trades < MIN_TRADES:
+        if curve is None or curve.complete or curve.trades < MIN_TRADES:
             continue
         if not MIN_REAL <= curve.real_quote_reserves <= MAX_REAL:
+            continue
+        buys = buy_sol.get(mint, 0)
+        total = buys + sell_sol.get(mint, 0)
+        if total <= 0 or buys / total < MIN_BUY_SHARE:
             continue
         candidates.append((curve.real_quote_reserves, mint))
         queued.add(mint)
