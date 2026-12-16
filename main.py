@@ -3,7 +3,7 @@
 Calibration replay with the harness's 2-slot latency showed fresh-mint and
 fast-runner entries are negative expectancy: by the time a buy fills, the
 move is over. What held up was slower, proven curves: at least 50 trades,
-10-90 SOL of real quote reserves, and buyers providing at least 60% of the
+20-90 SOL of real quote reserves, and buyers providing at least 55% of the
 quote volume so far. Those still drift upward often enough that a quick
 +20% take-profit / -15% stop / 750-slot time exit, sized at the 1%-of-real
 -reserves cap, beats holding cash while cycling the five position slots
@@ -19,9 +19,9 @@ import makefun_bot  # noqa: E402
 
 SOL = makefun_bot.LAMPORTS_PER_SOL
 MIN_TRADES = 50
-MIN_REAL = 10 * SOL
+MIN_REAL = 20 * SOL
 MAX_REAL = 90 * SOL
-MIN_BUY_SHARE = 0.60
+MIN_BUY_SHARE = 0.55
 TAKE_PROFIT = 1.20
 STOP_LOSS = 0.85
 MAX_HOLD_SLOTS = 750
